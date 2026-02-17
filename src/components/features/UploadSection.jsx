@@ -15,8 +15,8 @@ export function UploadSection({ onUpload }) {
             <span className="material-symbols-outlined text-4xl text-primary">cloud_upload</span>
           </div>
           <div className="space-y-2 text-center">
-            <h3 className="text-xl font-bold text-text-main dark:text-white">Upload MRI Report</h3>
-            <p className="text-sm text-text-secondary">Drag and drop your PDF here, or click to browse</p>
+            <h3 className="text-xl font-bold text-text-main dark:text-white">Upload MRI Scan</h3>
+            <p className="text-sm text-text-secondary">Drag and drop your MRI image (PNG/JPG) here</p>
           </div>
           <button className="mt-2 px-8 py-3 bg-primary hover:bg-primary-dark text-text-main font-bold rounded-lg transition-colors shadow-md w-full sm:w-auto">
             Select File
@@ -25,8 +25,8 @@ export function UploadSection({ onUpload }) {
         {/* Hidden Input */}
         <input
           type="file"
-          accept=".pdf,.txt"
-          aria-label="Upload MRI Report PDF"
+          accept="image/png, image/jpeg, image/jpg"
+          aria-label="Upload MRI Image"
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
           onChange={handleFileChange}
         />

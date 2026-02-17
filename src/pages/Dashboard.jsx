@@ -1,41 +1,79 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from '../components/layout/Sidebar';
 import { MessageBubble } from '../components/features/ExplanationCard';
-import { Button } from '../components/ui/Button';
 import { useSidekick } from '../hooks/useSidekick';
+import { useWallet } from '@solana/wallet-adapter-react';
+import bs58 from 'bs58';
 
 export function Dashboard() {
-  const [messages, setMessages] = useState([
-    {
-      id: 1,
-      role: 'ai',
-      content: `Hello Michael! I've analyzed your MRI report. It looks like you have some questions about your lumbar spine. Specifically, the report mentions the <span class="border-b border-dashed border-primary cursor-help hover:bg-primary/20 transition-colors relative group">L4-L5 disc<span class="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 w-48 bg-slate-800 text-white text-xs p-2 rounded hidden group-hover:block z-50 shadow-lg">A specific disc in your lower back located between the 4th and 5th lumbar vertebrae.</span></span>.<br/><br/>Would you like me to explain the findings for this area first, or shall I give you a summary of the whole report?`,
-      timestamp: '10:02 AM'
-    },
-    {
-      id: 2,
-      role: 'user',
-      content: 'Please explain the L4-L5 findings first. What does "mild stenosis" mean?',
-      timestamp: '10:04 AM'
-    },
-    {
-      id: 3,
-      role: 'ai',
-      content: `Sure! The report mentions <strong>"mild stenosis"</strong> at L4-L5.<br/><br/>Think of your spinal canal like a garden hose carrying water (your nerves). "Stenosis" just means the hose is being squeezed a little bit, making the passage narrower. Because it is described as "mild," there is still plenty of room for the nerves, but it's a little tighter than usual.<br/><br/>This is very common and often happens as we age, like grey hair on the inside. It doesn't always cause pain.`,
-      timestamp: '10:05 AM'
-    }
-  ]);
+  const { state } = useLocation();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
   const chatContainerRef = useRef(null);
 
   const { explainMRI } = useSidekick();
+  const { publicKey, signMessage } = useWallet();
+
+  useEffect(() => {
+    // Handle file passed from Landing Page
+    if (state?.file) {
+      handleImageUpload(state.file);
+      // Clear state so it doesn't re-run on refresh
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, []); // Run once on mount
+
+  const handleImageUpload = async (file) => {
+    // Add User Image Message
+    const imageUrl = URL.createObjectURL(file);
+    const userMsg = {
+      id: Date.now(),
+      role: 'user',
+      content: `<img src="${imageUrl}" class="rounded-lg max-w-full h-64 object-cover" alt="Uploaded MRI" /><br/>Analyze this scan please.`,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
+    setMessages(prev => [...prev, userMsg]);
+
+    // Set Analyzing State
+    setAnalyzing(true);
+    // Remove isTyping from here to avoid duplicate indicators if not needed,
+    // or keep it if 'analyzing' renders differently.
+    // Based on previous code, 'analyzing' shows the specific pulse animation.
+
+    try {
+      const response = await explainMRI(file);
+
+      const aiMsg = {
+          id: Date.now() + 1,
+          role: 'ai',
+          content: response,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          canSign: true // Flag to show sign button
+      };
+      setMessages(prev => [...prev, aiMsg]);
+    } catch (error) {
+      console.error(error);
+      setMessages(prev => [...prev, {
+          id: Date.now() + 1,
+          role: 'ai',
+          content: "Sorry, I encountered an error processing your request.",
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      }]);
+    } finally {
+      setAnalyzing(false);
+    }
+  };
 
   const handleSend = async () => {
     if (!input.trim()) return;
 
     const newMessage = {
-      id: messages.length + 1,
+      id: Date.now(),
       role: 'user',
       content: input,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -45,33 +83,48 @@ export function Dashboard() {
     setInput('');
     setIsTyping(true);
 
-    try {
-      const response = await explainMRI(input);
+    // Mock response for follow-up text
+    setTimeout(() => {
+        setIsTyping(false);
+        setMessages(prev => [...prev, {
+            id: Date.now() + 1,
+            role: 'ai',
+            content: "I'm currently optimized for analyzing new images. Please upload another scan if you have more questions!",
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }]);
+    }, 1000);
+  };
 
-      setMessages(prev => [...prev, {
-          id: prev.length + 1,
-          role: 'ai',
-          content: response,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      }]);
-    } catch (error) {
-      console.error(error);
-      setMessages(prev => [...prev, {
-          id: prev.length + 1,
-          role: 'ai',
-          content: "Sorry, I encountered an error processing your request.",
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      }]);
-    } finally {
-      setIsTyping(false);
-    }
+  const handleSignToEarn = async () => {
+      if (!publicKey) {
+          alert('Please connect your Phantom wallet first!');
+          return;
+      }
+      if (!signMessage) {
+          alert('Wallet does not support message signing!');
+          return;
+      }
+
+      try {
+          const message = new TextEncoder().encode('I consent to share my anonymized spinal data with SpineDAO to earn $SPINE.');
+          const signature = await signMessage(message);
+
+          // Verify signature (client-side demo)
+          if (bs58.encode(signature)) {
+             alert(`Success! Message signed. Signature: ${bs58.encode(signature).slice(0, 20)}...`);
+             // In a real app, you'd send this signature to the backend
+          }
+      } catch (error) {
+          console.error(error);
+          alert('Signature failed or rejected: ' + error.message);
+      }
   };
 
   useEffect(() => {
     if (chatContainerRef.current) {
       chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
     }
-  }, [messages, isTyping]);
+  }, [messages, isTyping, analyzing]);
 
   return (
     <div className="flex h-screen bg-background-light dark:bg-background-dark overflow-hidden font-display text-slate-900 dark:text-slate-100">
@@ -124,19 +177,62 @@ export function Dashboard() {
           <div className="flex justify-center my-4">
             <div className="bg-slate-100 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 text-xs py-1.5 px-4 rounded-full border border-slate-200 dark:border-slate-700 flex items-center gap-2">
               <span className="material-symbols-outlined text-[16px] text-primary">check_circle</span>
-              Analysis complete. Ready to explain findings.
+              Spine Sidekick Ready.
             </div>
           </div>
 
+          {/* Empty State */}
+          {messages.length === 0 && !analyzing && (
+              <div className="flex flex-col items-center justify-center h-full text-slate-400 opacity-50">
+                  <span className="material-symbols-outlined text-6xl mb-4">image_search</span>
+                  <p className="text-lg font-medium">Upload an MRI scan to begin analysis.</p>
+              </div>
+          )}
+
           {/* Messages */}
           {messages.map((msg) => (
-            <MessageBubble key={msg.id} {...msg} />
+            <div key={msg.id} className="flex flex-col gap-2">
+                <MessageBubble {...msg} />
+                {/* Sign Button Logic: Only show for AI messages that have the flag */}
+                {msg.canSign && (
+                    <div className="flex flex-col items-start ml-16 animate-[fadeInUp_0.5s_ease-out]">
+                        <button
+                            onClick={handleSignToEarn}
+                            className="group flex items-center gap-2 bg-gradient-to-r from-teal-500 to-primary hover:from-teal-400 hover:to-primary-dark text-white font-bold py-2.5 px-5 rounded-xl shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300"
+                        >
+                            <span className="material-symbols-outlined text-xl group-hover:rotate-12 transition-transform">verified_user</span>
+                            Sign & Contribute to SpineDAO
+                        </button>
+                        <p className="text-xs text-slate-400 mt-2 ml-1 flex items-center gap-1">
+                            <span className="material-symbols-outlined text-[14px]">token</span>
+                            Sign to verify and earn $SPINE rewards.
+                        </p>
+                    </div>
+                )}
+            </div>
           ))}
 
-          {/* Typing Indicator */}
-          {isTyping && (
-            <div className="flex gap-4 max-w-3xl opacity-0 animate-[fadeIn_0.5s_ease-in_forwards] opacity-100">
+          {/* Analyzing Indicator */}
+          {analyzing && (
+            <div className="flex gap-4 max-w-3xl animate-[fadeIn_0.5s_ease-in_forwards]">
               <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center shrink-0 mt-1">
+                <span className="material-symbols-outlined text-teal-700 dark:text-teal-300 animate-spin">sync</span>
+              </div>
+              <div className="bg-primary/10 dark:bg-primary/5 px-4 py-3 rounded-2xl message-bubble-tail-left flex items-center gap-3 w-fit">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Sidekick is scanning your data...</span>
+                <div className="flex gap-1">
+                    <div className="w-1.5 h-1.5 bg-primary rounded-full animate-pulse"></div>
+                    <div className="w-1.5 h-1.5 bg-primary rounded-full animate-pulse [animation-delay:0.2s]"></div>
+                    <div className="w-1.5 h-1.5 bg-primary rounded-full animate-pulse [animation-delay:0.4s]"></div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Typing Indicator (Text Only) */}
+          {isTyping && !analyzing && (
+            <div className="flex gap-4 max-w-3xl opacity-0 animate-[fadeIn_0.5s_ease-in_forwards] opacity-100">
+               <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center shrink-0 mt-1">
                 <span className="material-symbols-outlined text-teal-700 dark:text-teal-300">smart_toy</span>
               </div>
               <div className="bg-primary/10 dark:bg-primary/5 px-4 py-3 rounded-2xl message-bubble-tail-left flex items-center gap-1 w-fit">
@@ -154,9 +250,11 @@ export function Dashboard() {
         {/* Input Area */}
         <div className="absolute bottom-0 left-0 right-0 bg-surface-light dark:bg-surface-dark border-t border-slate-200 dark:border-slate-800 p-4 sm:px-8 sm:py-6">
           <div className="max-w-4xl mx-auto relative flex items-center gap-3">
-            <button className="p-3 text-slate-400 hover:text-primary transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full" title="Upload Image/File">
+             <label className="p-3 text-slate-400 hover:text-primary transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full cursor-pointer flex items-center justify-center" title="Upload Image/File">
               <span className="material-symbols-outlined">add_photo_alternate</span>
-            </button>
+              <input type="file" className="hidden" accept="image/*" onChange={(e) => e.target.files[0] && handleImageUpload(e.target.files[0])} />
+            </label>
+
             <div className="flex-1 relative">
               <input
                 className="w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl pl-4 pr-12 py-3.5 focus:ring-2 focus:ring-primary focus:border-transparent outline-none shadow-sm placeholder:text-slate-400"
