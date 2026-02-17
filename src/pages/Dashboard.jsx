@@ -106,7 +106,7 @@ export function Dashboard() {
       }
 
       try {
-          const message = new TextEncoder().encode('I consent to share my anonymized spinal data with SpineDAO to earn $SPINE.');
+          const message = new TextEncoder().encode('I consent to share my anonymized spinal data with SpineDAO to help improve clinical research and earn $SPINE rewards.');
           const signature = await signMessage(message);
 
           // Verify signature (client-side demo)

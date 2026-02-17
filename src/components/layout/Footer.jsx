@@ -9,8 +9,8 @@ export function Footer() {
           <span className="font-semibold text-text-main dark:text-white">Spine Sidekick</span>
         </div>
         <div className="flex flex-wrap justify-center gap-8">
-          <a href="#" className="transition-colors hover:text-primary">About SpineDAO</a>
-          <a href="#" className="transition-colors hover:text-primary">Privacy Policy</a>
+          <a href="https://spinedao.gitbook.io/spinedao" className="transition-colors hover:text-primary">About SpineDAO</a>
+          <a href="https://www.spinedao.com/privacy-policy" className="transition-colors hover:text-primary">Privacy Policy</a>
           <a href="#" className="transition-colors hover:text-primary">Terms of Service</a>
         </div>
         <p className="text-xs text-center md:text-right">
