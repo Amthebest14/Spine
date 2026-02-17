@@ -1,8 +1,15 @@
 import React from 'react';
 import { cn } from '../../lib/utils';
+import { speakExplanation } from '../../lib/speech';
 
 export function MessageBubble({ role = 'ai', content, timestamp }) {
   const isAI = role === 'ai';
+
+  const handlePlayExplanation = () => {
+    // Strip HTML tags to get plain text for speech
+    const plainText = content.replace(/<[^>]*>?/gm, '');
+    speakExplanation(plainText);
+  };
 
   return (
     <div className={cn("flex gap-4 max-w-3xl", !isAI && "ml-auto flex-row-reverse")}>
@@ -45,7 +52,10 @@ export function MessageBubble({ role = 'ai', content, timestamp }) {
         {/* Action Buttons for AI */}
         {isAI && (
           <div className="flex gap-2">
-            <button className="self-start flex items-center gap-2 text-xs font-semibold text-teal-700 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-200 transition-colors bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-full shadow-sm hover:shadow-md">
+            <button
+              onClick={handlePlayExplanation}
+              className="self-start flex items-center gap-2 text-xs font-semibold text-teal-700 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-200 transition-colors bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-full shadow-sm hover:shadow-md"
+            >
               <span className="material-symbols-outlined text-[18px]">play_circle</span>
               Play Explanation
             </button>
