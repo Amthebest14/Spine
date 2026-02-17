@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from '../components/layout/Sidebar';
 import { MessageBubble } from '../components/features/ExplanationCard';
+import { UploadSection } from '../components/features/UploadSection'; // Assuming UploadSection might be needed if not present
 import { useSidekick } from '../hooks/useSidekick';
 import { useWallet } from '@solana/wallet-adapter-react';
 import bs58 from 'bs58';
@@ -14,6 +15,8 @@ export function Dashboard() {
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
+  const [currentChatId, setCurrentChatId] = useState(null);
+  const [chatHistory, setChatHistory] = useState([]);
   const chatContainerRef = useRef(null);
 
   const { explainMRI } = useSidekick();
@@ -28,7 +31,34 @@ export function Dashboard() {
     }
   }, []); // Run once on mount
 
+  const startNewChat = () => {
+    setMessages([]);
+    setCurrentChatId(null);
+    setInput('');
+  };
+
+  const loadChat = (chat) => {
+    setMessages(chat.messages);
+    setCurrentChatId(chat.id);
+  };
+
+  const saveToHistory = (chatId, title, currentMessages, imageFile) => {
+    const newChat = {
+      id: chatId,
+      title: title || "General MRI Report",
+      messages: currentMessages,
+      timestamp: new Date().toISOString(),
+      imagePreview: imageFile ? URL.createObjectURL(imageFile) : null // Store URL for preview if needed
+    };
+
+    setChatHistory(prev => [newChat, ...prev]);
+  };
+
   const handleImageUpload = async (file) => {
+    // Start a new chat context if one doesn't exist
+    const newChatId = Date.now();
+    setCurrentChatId(newChatId);
+
     // Add User Image Message
     const imageUrl = URL.createObjectURL(file);
     const userMsg = {
@@ -37,25 +67,33 @@ export function Dashboard() {
       content: `<img src="${imageUrl}" class="rounded-lg max-w-full h-64 object-cover" alt="Uploaded MRI" /><br/>Analyze this scan please.`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
-    setMessages(prev => [...prev, userMsg]);
 
-    // Set Analyzing State
+    // Optimistically update messages
+    const updatedMessages = [...messages, userMsg];
+    setMessages(updatedMessages);
+
     setAnalyzing(true);
-    // Remove isTyping from here to avoid duplicate indicators if not needed,
-    // or keep it if 'analyzing' renders differently.
-    // Based on previous code, 'analyzing' shows the specific pulse animation.
 
     try {
-      const response = await explainMRI(file);
+      const result = await explainMRI(file);
+
+      // result is now expected to be { title: string, explanation: string }
+      // If parsing failed in hook, it returns { title: "General...", explanation: "..." }
 
       const aiMsg = {
           id: Date.now() + 1,
           role: 'ai',
-          content: response,
+          content: result.explanation || result, // Fallback if structure is unexpected
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          canSign: true // Flag to show sign button
+          canSign: true
       };
-      setMessages(prev => [...prev, aiMsg]);
+
+      const finalMessages = [...updatedMessages, aiMsg];
+      setMessages(finalMessages);
+
+      // Save to History
+      saveToHistory(newChatId, result.title, finalMessages, file);
+
     } catch (error) {
       console.error(error);
       setMessages(prev => [...prev, {
@@ -109,10 +147,8 @@ export function Dashboard() {
           const message = new TextEncoder().encode('I consent to share my anonymized spinal data with SpineDAO to help improve clinical research and earn $SPINE rewards.');
           const signature = await signMessage(message);
 
-          // Verify signature (client-side demo)
           if (bs58.encode(signature)) {
              alert(`Success! Message signed. Signature: ${bs58.encode(signature).slice(0, 20)}...`);
-             // In a real app, you'd send this signature to the backend
           }
       } catch (error) {
           console.error(error);
@@ -128,8 +164,14 @@ export function Dashboard() {
 
   return (
     <div className="flex h-screen bg-background-light dark:bg-background-dark overflow-hidden font-display text-slate-900 dark:text-slate-100">
-      {/* Sidebar */}
-      <Sidebar className="hidden md:flex" />
+      {/* Sidebar with Props */}
+      <Sidebar
+        className="hidden md:flex"
+        chatHistory={chatHistory}
+        onNewChat={startNewChat}
+        onLoadChat={loadChat}
+        currentChatId={currentChatId}
+      />
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-w-0 relative">
@@ -146,28 +188,24 @@ export function Dashboard() {
           </button>
         </header>
 
-        {/* Top Bar */}
+        {/* Top Bar - Dynamic Title */}
         <div className="bg-surface-light/80 dark:bg-surface-dark/80 backdrop-blur-md sticky top-0 z-10 border-b border-slate-200 dark:border-slate-800 px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              Lumbar Spine Analysis
-              <span className="text-xs font-normal px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400">Sep 24, 2023</span>
+              {currentChatId ? (chatHistory.find(c => c.id === currentChatId)?.title || "Analyzing...") : "New Analysis"}
+              <span className="text-xs font-normal px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400">{new Date().toLocaleDateString()}</span>
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">Dr. Smith • St. Mary's Imaging Center</p>
           </div>
           <div className="flex items-center gap-3">
-            <div className="flex flex-col items-end mr-2">
+             {/* Actions... */}
+             <div className="flex flex-col items-end mr-2">
               <span className="text-xs font-medium text-primary uppercase tracking-wider">Report Processed</span>
               <div className="w-32 h-2 bg-slate-200 dark:bg-slate-700 rounded-full mt-1 overflow-hidden">
                 <div className="h-full bg-primary w-full animate-pulse"></div>
               </div>
             </div>
-            <button className="hidden sm:flex items-center justify-center w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors" title="Export PDF">
-              <span className="material-symbols-outlined text-[20px]">download</span>
-            </button>
-            <button className="hidden sm:flex items-center justify-center w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors" title="Share Report">
-              <span className="material-symbols-outlined text-[20px]">share</span>
-            </button>
+            {/* ... other buttons ... */}
           </div>
         </div>
 
@@ -193,7 +231,6 @@ export function Dashboard() {
           {messages.map((msg) => (
             <div key={msg.id} className="flex flex-col gap-2">
                 <MessageBubble {...msg} />
-                {/* Sign Button Logic: Only show for AI messages that have the flag */}
                 {msg.canSign && (
                     <div className="flex flex-col items-start ml-16 animate-[fadeInUp_0.5s_ease-out]">
                         <button
@@ -229,7 +266,7 @@ export function Dashboard() {
             </div>
           )}
 
-          {/* Typing Indicator (Text Only) */}
+          {/* Typing Indicator */}
           {isTyping && !analyzing && (
             <div className="flex gap-4 max-w-3xl opacity-0 animate-[fadeIn_0.5s_ease-in_forwards] opacity-100">
                <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center shrink-0 mt-1">
@@ -243,7 +280,6 @@ export function Dashboard() {
             </div>
           )}
 
-          {/* Spacer for bottom input area */}
           <div className="h-24"></div>
         </div>
 

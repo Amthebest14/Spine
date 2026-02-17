@@ -28,19 +28,23 @@ export function useSidekick() {
 
     try {
       if (!apiKey) {
-        console.warn("No Gemini API Key provided. Using mock response.");
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        return `<strong>[Mock Response - API Key Missing]</strong><br/><br/>
-        Based on the image provided, here is a simplified explanation:<br/><br/>
-        The scan appears to show the lumbar spine. I can see some "mild stenosis" at the L4-L5 level. This means the space for your nerves is slightly narrowed, like a jelly donut being squished a bit. This is common with aging and often doesn't cause severe symptoms.<br/><br/>
-        <em>To get real AI responses, please add VITE_GEMINI_API_KEY to your .env file.</em>`;
+        throw new Error("Missing API Key");
       }
 
       const genAI = new GoogleGenerativeAI(apiKey);
-      // Use gemini-1.5-pro for vision capabilities
       const model = genAI.getGenerativeModel({
         model: "gemini-1.5-pro",
-        systemInstruction: "You are Spine Sidekick, a supportive health advocate. Analyze this spinal MRI/scan. Identify findings like disc protrusions or stenosis and explain them in simple, empathetic English. Use analogies (like jelly donuts). If the image is not a spine, politely ask for one. Avoid all medical jargon."
+        systemInstruction: `You are Spine Sidekick, a supportive health advocate.
+        Analyze this spinal MRI/scan.
+        Identify findings like disc protrusions or stenosis and explain them in simple, empathetic English. Use analogies (like jelly donuts).
+        If the image is not a spine, politely ask for one. Avoid all medical jargon.
+
+        IMPORTANT: Your response must be in JSON format with the following structure:
+        {
+          "title": "A short, specific title for the scan (e.g., 'Lumbar Spine MRI', 'Cervical Scan', or 'General MRI Report' if unclear)",
+          "explanation": "The empathetic explanation text, formatted with HTML tags like <strong>, <p>, <ul>, <li>."
+        }
+        Do not include markdown code blocks (like \`\`\`json). Just the raw JSON string.`
       });
 
       let contentParts = [];
@@ -49,18 +53,34 @@ export function useSidekick() {
           const imagePart = await fileToGenerativePart(input);
           contentParts = [imagePart];
       } else {
-          // Text fallback if needed, though this hook is now primarily for images based on the prompt
           contentParts = [input];
       }
 
       const result = await model.generateContent(contentParts);
-      const response = await result.response;
-      return response.text();
+      const responseText = await result.response.text();
+
+      // Attempt to parse JSON
+      try {
+        // Clean potential markdown blocks if the model ignores the instruction
+        const cleanedText = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
+        const jsonResponse = JSON.parse(cleanedText);
+        return jsonResponse;
+      } catch (e) {
+        console.warn("Failed to parse JSON from AI response, falling back to raw text.", e);
+        // Fallback object
+        return {
+          title: "General MRI Report",
+          explanation: responseText
+        };
+      }
 
     } catch (err) {
       console.error("Gemini API Error:", err);
       setError(err.message || "Failed to generate explanation");
-      return "I'm sorry, I had trouble processing that image. Please ensure it is a clear spinal MRI or scan and try again.";
+      return {
+        title: "Error",
+        explanation: "I'm sorry, I had trouble processing that image. Please ensure it is a clear spinal MRI or scan and try again."
+      };
     } finally {
       setIsLoading(false);
     }
