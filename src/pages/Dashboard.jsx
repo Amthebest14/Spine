@@ -2,10 +2,12 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from '../components/layout/Sidebar';
 import { MessageBubble } from '../components/features/ExplanationCard';
-import { UploadSection } from '../components/features/UploadSection'; // Assuming UploadSection might be needed if not present
+import { UploadSection } from '../components/features/UploadSection';
 import { useSidekick } from '../hooks/useSidekick';
 import { useWallet } from '@solana/wallet-adapter-react';
 import bs58 from 'bs58';
+import { useAccount, useSignMessage as useSignMessageWagmi, useConnect } from 'wagmi';
+import { injected } from 'wagmi/connectors';
 
 export function Dashboard() {
   const { state } = useLocation();
@@ -20,7 +22,14 @@ export function Dashboard() {
   const chatContainerRef = useRef(null);
 
   const { explainMRI } = useSidekick();
+
+  // Solana Hooks
   const { publicKey, signMessage } = useWallet();
+
+  // EVM Hooks
+  const { isConnected: isEvmConnected } = useAccount();
+  const { signMessage: signMessageEvm } = useSignMessageWagmi();
+  const { connect: connectEvm } = useConnect();
 
   useEffect(() => {
     // Handle file passed from Landing Page
@@ -28,6 +37,16 @@ export function Dashboard() {
       handleImageUpload(state.file);
       // Clear state so it doesn't re-run on refresh
       navigate(location.pathname, { replace: true, state: {} });
+    }
+
+    // Load history from local storage
+    const saved = localStorage.getItem('sidekick_history');
+    if (saved) {
+      try {
+        setChatHistory(JSON.parse(saved));
+      } catch (e) {
+        console.error("Failed to parse history", e);
+      }
     }
   }, []); // Run once on mount
 
@@ -42,16 +61,22 @@ export function Dashboard() {
     setCurrentChatId(chat.id);
   };
 
-  const saveToHistory = (chatId, title, currentMessages, imageFile) => {
+  const saveToHistory = (chatId, title, currentMessages, imageFile, category, suggestedDao) => {
     const newChat = {
       id: chatId,
-      title: title || "General MRI Report",
+      title: title || "New Analysis",
       messages: currentMessages,
       timestamp: new Date().toISOString(),
-      imagePreview: imageFile ? URL.createObjectURL(imageFile) : null // Store URL for preview if needed
+      imagePreview: imageFile ? URL.createObjectURL(imageFile) : null,
+      category: category || "Other",
+      suggestedDao: suggestedDao || "ResearchDAO"
     };
 
-    setChatHistory(prev => [newChat, ...prev]);
+    setChatHistory(prev => {
+      const updated = [newChat, ...prev];
+      localStorage.setItem('sidekick_history', JSON.stringify(updated));
+      return updated;
+    });
   };
 
   const handleImageUpload = async (file) => {
@@ -77,22 +102,21 @@ export function Dashboard() {
     try {
       const result = await explainMRI(file);
 
-      // result is now expected to be { title: string, explanation: string }
-      // If parsing failed in hook, it returns { title: "General...", explanation: "..." }
-
       const aiMsg = {
           id: Date.now() + 1,
           role: 'ai',
-          content: result.explanation || result, // Fallback if structure is unexpected
+          content: result.explanation || (typeof result === 'string' ? result : JSON.stringify(result)),
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          canSign: true
+          canSign: true,
+          suggestedDao: result.suggestedDao,
+          category: result.category
       };
 
       const finalMessages = [...updatedMessages, aiMsg];
       setMessages(finalMessages);
 
       // Save to History
-      saveToHistory(newChatId, result.title, finalMessages, file);
+      saveToHistory(newChatId, result.title, finalMessages, file, result.category, result.suggestedDao);
 
     } catch (error) {
       console.error(error);
@@ -133,26 +157,45 @@ export function Dashboard() {
     }, 1000);
   };
 
-  const handleSignToEarn = async () => {
-      if (!publicKey) {
-          alert('Please connect your Phantom wallet first!');
-          return;
-      }
-      if (!signMessage) {
-          alert('Wallet does not support message signing!');
-          return;
-      }
-
-      try {
-          const message = new TextEncoder().encode('I consent to share my anonymized spinal data with SpineDAO to help improve clinical research and earn $SPINE rewards.');
-          const signature = await signMessage(message);
-
-          if (bs58.encode(signature)) {
-             alert(`Success! Message signed. Signature: ${bs58.encode(signature).slice(0, 20)}...`);
+  const handleSignToEarn = async (suggestedDao = 'ResearchDAO') => {
+      // Logic split based on DAO/Chain
+      if (suggestedDao === 'SpineDAO') {
+          // Solana Logic
+          if (!publicKey) {
+              alert('Please connect your Phantom wallet (Solana)!');
+              return;
           }
-      } catch (error) {
-          console.error(error);
-          alert('Signature failed or rejected: ' + error.message);
+          if (!signMessage) {
+              alert('Wallet does not support message signing!');
+              return;
+          }
+
+          try {
+              const message = new TextEncoder().encode(`I consent to share my anonymized spinal data with SpineDAO to help improve clinical research and earn $SPINE rewards.`);
+              const signature = await signMessage(message);
+
+              if (bs58.encode(signature)) {
+                 alert(`Success! Message signed on Solana. Signature: ${bs58.encode(signature).slice(0, 20)}...`);
+              }
+          } catch (error) {
+              console.error(error);
+              alert('Signature failed or rejected: ' + error.message);
+          }
+      } else {
+          // EVM Logic (AthenaDAO, VitaDAO, ResearchDAO, etc)
+          if (!isEvmConnected) {
+              connectEvm({ connector: injected() });
+              return;
+          }
+
+          try {
+             const message = `I consent to share my anonymized data with ${suggestedDao} for research rewards.`;
+             await signMessageEvm({ message });
+             alert(`Success! Message signed on EVM Network for ${suggestedDao}.`);
+          } catch (error) {
+              console.error(error);
+              alert('EVM Signature failed: ' + error.message);
+          }
       }
   };
 
@@ -179,9 +222,9 @@ export function Dashboard() {
         <header className="md:hidden flex items-center justify-between p-4 bg-surface-light dark:bg-surface-dark border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <div className="bg-primary/20 rounded-lg p-1.5 text-primary">
-              <span className="material-symbols-outlined text-2xl">medical_services</span>
+              <span className="material-symbols-outlined text-2xl">vital_signs</span>
             </div>
-            <span className="font-bold text-slate-900 dark:text-white">Spine Sidekick</span>
+            <span className="font-bold text-slate-900 dark:text-white">Sidekick Global</span>
           </div>
           <button className="text-slate-500">
             <span className="material-symbols-outlined">menu</span>
@@ -215,7 +258,7 @@ export function Dashboard() {
           <div className="flex justify-center my-4">
             <div className="bg-slate-100 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 text-xs py-1.5 px-4 rounded-full border border-slate-200 dark:border-slate-700 flex items-center gap-2">
               <span className="material-symbols-outlined text-[16px] text-primary">check_circle</span>
-              Spine Sidekick Ready.
+              Sidekick Ready.
             </div>
           </div>
 
@@ -223,7 +266,7 @@ export function Dashboard() {
           {messages.length === 0 && !analyzing && (
               <div className="flex flex-col items-center justify-center h-full text-slate-400 opacity-50">
                   <span className="material-symbols-outlined text-6xl mb-4">image_search</span>
-                  <p className="text-lg font-medium">Upload an MRI scan to begin analysis.</p>
+                  <p className="text-lg font-medium">Upload a medical scan to begin analysis.</p>
               </div>
           )}
 
@@ -234,15 +277,15 @@ export function Dashboard() {
                 {msg.canSign && (
                     <div className="flex flex-col items-start ml-16 animate-[fadeInUp_0.5s_ease-out]">
                         <button
-                            onClick={handleSignToEarn}
+                            onClick={() => handleSignToEarn(msg.suggestedDao)}
                             className="group flex items-center gap-2 bg-gradient-to-r from-teal-500 to-primary hover:from-teal-400 hover:to-primary-dark text-white font-bold py-2.5 px-5 rounded-xl shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300"
                         >
                             <span className="material-symbols-outlined text-xl group-hover:rotate-12 transition-transform">verified_user</span>
-                            Sign & Contribute to SpineDAO
+                            Sign & Contribute to {msg.suggestedDao || 'DAO'}
                         </button>
                         <p className="text-xs text-slate-400 mt-2 ml-1 flex items-center gap-1">
                             <span className="material-symbols-outlined text-[14px]">token</span>
-                            Sign to verify and earn $SPINE rewards.
+                            Sign to verify and earn rewards on {msg.suggestedDao === 'SpineDAO' ? 'Solana' : 'Ethereum'}.
                         </p>
                     </div>
                 )}
@@ -312,7 +355,7 @@ export function Dashboard() {
             </button>
           </div>
           <p className="text-center text-xs text-slate-400 mt-3">
-            Spine Sidekick can make mistakes. Please consult with your doctor for medical advice.
+            Sidekick Global can make mistakes. Please consult with your doctor for medical advice.
           </p>
         </div>
       </main>

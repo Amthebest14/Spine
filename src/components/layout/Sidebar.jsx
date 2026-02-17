@@ -9,15 +9,33 @@ export function Sidebar({ className, chatHistory = [], onNewChat, onLoadChat, cu
     ? `${publicKey.toBase58().slice(0, 4)}...${publicKey.toBase58().slice(-4)}`
     : 'Guest User';
 
+  // Group history by category
+  const groupedHistory = chatHistory.reduce((acc, chat) => {
+    const category = chat.category || "Other";
+    if (!acc[category]) acc[category] = [];
+    acc[category].push(chat);
+    return acc;
+  }, {});
+
+  const getCategoryIcon = (category) => {
+      switch(category) {
+          case 'Spine': return 'medical_services';
+          case 'Hormone': return 'female';
+          case 'Blood': return 'science';
+          case 'Genomic': return 'dna';
+          default: return 'description';
+      }
+  };
+
   return (
     <aside className={`w-64 bg-surface-light dark:bg-surface-dark border-r border-slate-200 dark:border-slate-800 flex flex-col shrink-0 z-20 h-screen ${className}`}>
       <div className="p-6 flex items-center gap-3">
         <div className="bg-primary/20 rounded-xl p-2 text-primary">
-          <span className="material-symbols-outlined text-3xl">medical_services</span>
+          <span className="material-symbols-outlined text-3xl">vital_signs</span>
         </div>
         <div>
-          <h1 className="text-slate-900 dark:text-white font-bold text-lg leading-tight">Spine Sidekick</h1>
-          <p className="text-slate-500 dark:text-slate-400 text-xs">Patient-First MRI AI</p>
+          <h1 className="text-slate-900 dark:text-white font-bold text-lg leading-tight">Sidekick Global</h1>
+          <p className="text-slate-500 dark:text-slate-400 text-xs">Universal Medical Analysis</p>
         </div>
       </div>
 
@@ -34,6 +52,17 @@ export function Sidebar({ className, chatHistory = [], onNewChat, onLoadChat, cu
 
       <nav className="flex-1 overflow-y-auto px-4 py-6 space-y-6">
 
+        {/* DAO Marketplace Link */}
+        <div className="mb-2">
+           <NavLink
+            to="/marketplace"
+            className="flex items-center gap-3 px-4 py-3 bg-gradient-to-r from-teal-500/10 to-primary/10 text-primary rounded-xl font-bold border border-primary/20 hover:shadow-md transition-all group"
+          >
+            <span className="material-symbols-outlined group-hover:scale-110 transition-transform">storefront</span>
+            <span>DAO Marketplace</span>
+          </NavLink>
+        </div>
+
         {/* Current Chat Section (only if there are messages/active) */}
         <div>
            <p className="px-4 text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Current Chat</p>
@@ -43,25 +72,31 @@ export function Sidebar({ className, chatHistory = [], onNewChat, onLoadChat, cu
             </div>
         </div>
 
-        {/* History Section */}
-        {chatHistory.length > 0 && (
-          <div>
-            <p className="px-4 text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">History</p>
-            <div className="space-y-1">
-              {chatHistory.map((chat) => (
-                <button
-                  key={chat.id}
-                  onClick={() => onLoadChat(chat)}
-                  className={`w-full flex items-center gap-3 px-4 py-3 text-left rounded-xl transition-colors font-medium group ${currentChatId === chat.id ? 'bg-slate-100 dark:bg-slate-800 text-primary' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
-                >
-                  <span className="material-symbols-outlined text-[20px] group-hover:text-primary transition-colors">history</span>
-                  <div className="flex-1 min-w-0">
-                    <p className="truncate text-sm">{chat.title}</p>
-                    <p className="truncate text-xs text-slate-400">{new Date(chat.timestamp).toLocaleDateString()}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
+        {/* History Section Grouped */}
+        {Object.entries(groupedHistory).length > 0 && (
+          <div className="space-y-6">
+            {Object.entries(groupedHistory).map(([category, chats]) => (
+              <div key={category}>
+                <p className="px-4 text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{category}</p>
+                <div className="space-y-1">
+                  {chats.map((chat) => (
+                    <button
+                      key={chat.id}
+                      onClick={() => onLoadChat(chat)}
+                      className={`w-full flex items-center gap-3 px-4 py-3 text-left rounded-xl transition-colors font-medium group ${currentChatId === chat.id ? 'bg-slate-100 dark:bg-slate-800 text-primary' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
+                    >
+                      <span className="material-symbols-outlined text-[20px] group-hover:text-primary transition-colors">
+                        {getCategoryIcon(category)}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p className="truncate text-sm">{chat.title}</p>
+                        <p className="truncate text-xs text-slate-400">{new Date(chat.timestamp).toLocaleDateString()}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
         )}
 

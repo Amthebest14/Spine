@@ -31,12 +31,12 @@ export function LandingPage() {
             </div>
 
             <h1 className="text-5xl font-black tracking-tighter text-text-main dark:text-white sm:text-6xl lg:text-7xl">
-              Your MRI Report,<br />
+              Your Medical Data,<br />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-500 to-primary">Simplified.</span>
             </h1>
 
             <p className="max-w-2xl text-lg text-gray-600 dark:text-gray-300 sm:text-xl leading-relaxed">
-              Upload your spine MRI PDF. Our AI translates complex medical jargon into plain English instantly, helping you take control of your health journey.
+              Upload any medical report (Blood, MRI, DNA). Our AI translates complex jargon into plain English instantly, helping you take control of your health journey.
             </p>
 
             {/* Main Action Area */}
@@ -50,14 +50,14 @@ export function LandingPage() {
         <div className="bg-white dark:bg-surface-dark py-24">
           <div className="mx-auto max-w-7xl px-6">
             <div className="mb-16 text-center">
-              <h2 className="text-3xl font-bold tracking-tight text-text-main dark:text-white sm:text-4xl">Why use Spine Sidekick?</h2>
+              <h2 className="text-3xl font-bold tracking-tight text-text-main dark:text-white sm:text-4xl">Why use Sidekick Global?</h2>
               <p className="mt-4 text-lg text-gray-600 dark:text-gray-300">Bridging the gap between complex medical data and your understanding.</p>
             </div>
             <div className="grid gap-8 md:grid-cols-3">
               {[
-                { icon: "translate", title: "Instant Translation", desc: "Get a plain English explanation of your MRI results in seconds. No more confusing Latin terms." },
+                { icon: "translate", title: "Instant Translation", desc: "Get a plain English explanation of your results in seconds. No more confusing Latin terms." },
                 { icon: "verified_user", title: "Privacy First", desc: "Your data is anonymized and processed securely locally whenever possible. We never sell your data." },
-                { icon: "diversity_3", title: "DAO Powered", desc: "Join a community-owned platform dedicated to spinal health. Vote on new features and research." }
+                { icon: "diversity_3", title: "Multi-DAO Powered", desc: "Join community-owned platforms dedicated to health. Contribute to SpineDAO, AthenaDAO, or VitaDAO." }
               ].map((feature, idx) => (
                 <div key={idx} className="group relative overflow-hidden rounded-2xl bg-background-light dark:bg-white/5 p-8 transition-all hover:bg-white dark:hover:bg-white/10 hover:shadow-xl hover:shadow-gray-200/50 dark:hover:shadow-none border border-transparent hover:border-gray-100 dark:hover:border-white/10">
                   <div className="mb-6 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white transition-colors">
